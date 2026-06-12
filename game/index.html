@@ -721,13 +721,12 @@ scene("gameplay_sinal", () => {
 // CENA 5: DIÁLOGO FINAL (ATUALIZADA COM OS NOVOS SPRITES)
 // =========================================================================
 scene("dialogo_final", () => {
-    // Fundo dinâmico baseado no personagem que está falando
+
     const background = add([
         sprite("sprite_recruta", { width: 800, height: 600 }),
         pos(0, 0)
     ])
 
-    // Caixa de diálogo e interface de texto
     add([rect(width() - 80, 160, { radius: 8 }), pos(40, height() - 200), color(15, 25, 45, 0.9), outline(2, rgb(0, 255, 255))])
     const nomeTxt = add([text("RADIO TRANSMISSAO", { size: 18 }), pos(60, height() - 185), color(0, 255, 255)])
     const falaTxt = add([text("", { size: 16, width: width() - 120 }), pos(60, height() - 140), color(255, 255, 255)])
@@ -753,7 +752,6 @@ scene("dialogo_final", () => {
             nomeTxt.color = linhaAtual.cor 
             falaTxt.text = linhaAtual.texto
             
-            // Atualiza o fundo para corresponder à imagem da pessoa que está falando
             background.use(sprite(linhaAtual.cena, { width: 800, height: 600 }))
             
             indiceFala++
