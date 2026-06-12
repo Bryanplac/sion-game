@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SION - A Última Jornada (Kaboom)</title>
+
+<style>
+html, body {
+    margin: 0;
+    padding: 0;
+    background: #000;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.arcade-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    background-image: url('img/imagemFundo.png'); 
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.game-screen {
+    position: absolute;
+    top: 17.5%; 
+    left: 28.5%;    
+    width: 43.0%;   
+    height: 57.5%;
+    background: #000;
+    overflow: hidden;
+    box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.8);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+canvas {
+    width: 100% !important;
+    height: 100% !important;
+    display: block;
+    object-fit: fill; 
+}
+</style>
+
+<script src="https://unpkg.com/kaboom/dist/kaboom.js"></script>
+</head>
+<body>
+
+<div class="arcade-container">
+    <div id="game" class="game-screen"></div>
+</div>
+
+<script>
+
+kaboom({
+    width: 800,
+    height: 600,
+    background: [0, 0, 40],
+    root: document.getElementById("game")
+})
+
+// =========================================================================
+// CARREGAMENTO DE ASSETS
+// =========================================================================
+
+// --- SPRITES DA INTRODUÇÃO ---
+loadSprite("intro_planeta", "img/planetaMorto.png");
+loadSprite("intro_cidade", "img/cidadeMorta.png");
+loadSprite("intro_foguete", "img/naveInicialDecolando.png"); 
+loadSprite("intro_espaco", "img/naveMaeEspaco.png");
+loadSprite("intro_divisao", "img/desigualdade.png");
+
+// --- SPRITE DO FUNDO DA FASE DE GELO ---
+loadSprite("fundo_gelo", "img/planetaGelo.jpeg"); 
+
+// --- CUTSCENES INTERMEDIÁRIAS E HISTÓRIA ---
+loadSprite("slide_alavanca", "img/alavanca.jpeg");
+loadSprite("slide_decolagem", "img/decolagem.jpeg"); 
+loadSprite("slide_orbita", "img/SaindoDaOrbita.jpeg");
+loadSprite("slide_chegada_espaco", "img/chegadaAoEspaço.jpeg");
+loadSprite("slide_frustacao", "img/frustação.jpeg");
+loadSprite("radar_sinal", "img/Sinal.jpeg");
+loadSprite("viagem_sinal", "img/viagemSinal.jpeg");
+
+// --- NOVAS IMAGENS PARA O DIÁLOGO FINAL ---
+loadSprite("sprite_recruta", "img/recruta.jpeg");
+loadSprite("sprite_drAris", "img/drAris.jpeg");
+
+// --- CARREGAMENTO DE ÁUDIO ---
+loadSound("musica_espaco", "sound/musicaTrilhaSonora.mp3");
+loadSound("musica_chaves", "sound/musicaChaves.mp3");
+loadSound("musica_climax", "sound/musicaClimaxChaves.mp3");
+
+// VARIÁVEL GLOBAL PARA POLICIAMENTO DO SOM ATUAL
+let musicaGlobal = null;
+
+loadSprite("capsula", "img/capsula.png");
+loadSprite("tela_CampanhaEncerrada", "img/encerramento.png");
+
+loadSpriteAtlas("img/sucatas.png", {
+    "sucata_1":  { x: 0,    y: 0,   width: 200, height: 150 },
+    "sucata_2":  { x: 200,  y: 0,   width: 200, height: 150 },
+    "sucata_3":  { x: 400,  y: 0,   width: 200, height: 150 },
+    "sucata_4":  { x: 600,  y: 0,   width: 200, height: 150 }
+});
+
+loadSpriteAtlas("img/naveSeMovendo.png", {
+    "player": {
+        x: 0, y: 0, width: 128, height: 128, sliceX: 2, sliceY: 2,
+        anims: {
+            "parado": { from: 0, to: 1, loop: true, speed: 10 }, 
+            "frente": { from: 2, to: 2 },                                                                                
+            "tras": { from: 3, to: 3 },                                                                                  
+        },
+    },
+})
+
+loadSpriteAtlas("img/meteoro.png", {
+    "meteor": {
+        x: 0, y: 0, width: 128, height: 128, sliceX: 2, sliceY: 2,
+        anims: { "rodando": { from: 0, to: 2, loop: true, speed: 8 } },
+    },
+})
+
+loadSpriteAtlas("img/naveEnemy.png", {
+    "enemySprite": {
+        x: 0, y: 0, width: 612, height: 408, sliceX: 8, sliceY: 1,    
+        anims: { "voando": { from: 0, to: 7, loop: true, speed: 12 } }
+    }
+})
+
+let score = 0
+const listaSucatas = ["sucata_1", "sucata_2", "sucata_3", "sucata_4"];
+let spawnerInimigos = null;
+
+function adicionarCaixaLegenda(textoStr) {
+    add([
+        rect(width() - 40, 90, { radius: 4 }),
+        pos(20, height() - 110),
+        color(10, 15, 25, 0.85),
+        outline(1, rgb(0, 255, 255))
+    ])
+    const txt = add([
+        text(textoStr, { size: 15, width: width() - 80 }),
+        pos(40, height() - 95),
+        color(255, 255, 255)
+    ])
+    add([
+        text("Pressione [ ESPACO ] para continuar", { size: 12 }),
+        pos(width() - 40, height() - 35),
+        anchor("right"),
+        color(0, 255, 255)
+    ])
+    return txt;
+}
+
+function limparTudoDoEspaco() {
+    if (spawnerInimigos) {
+        spawnerInimigos.cancel();
+        spawnerInimigos = null;
+    }
+    destroyAll("enemy");
+    destroyAll("enemyBullet");
+    destroyAll("bullet");
+    destroyAll("star");
+    destroyAll("chuva");
+    destroyAll("faisca");
+}
+
+// =========================================================================
+// CENA: INTRODUÇÃO HISTÓRIA
+// =========================================================================
+scene("introducao_historia", () => {
+    let indexAtual = 0;
+
+    const timeline = [
+        { sprite: null, texto: "A Terra... não resistiu." },
+        { sprite: "intro_planeta", texto: "" },
+        { sprite: null, texto: "Recursos acabaram...\nE o mundo parou." },
+        { sprite: "intro_cidade", texto: "" },
+        { sprite: null, texto: "A única esperança... foi partir." },
+        { sprite: "intro_foguete", texto: "" }, 
+        { sprite: null, texto: "Anos se passaram...\nEm busca de um novo lar." },
+        { sprite: "intro_espaco", texto: "" },
+        { sprite: null, texto: "Mesmo longe da Terra...\nNada realmente mudou." },
+        { sprite: null, texto: "Enquanto alguns tinham tudo...\nOutros... não tinham nada." },
+        { sprite: "intro_divisao", texto: "" },
+        { sprite: null, texto: "( Dias Atuais )" } 
+    ];
+
+    const exibicaoImagem = add([
+        sprite("intro_planeta"),
+        pos(0, 0),
+        width(800),
+        height(600),
+        opacity(0)
+    ]);
+
+    add([
+        rect(800, 600),
+        pos(0, 0),
+        color(0, 0, 0),
+        z(-1)
+    ]);
+
+    const textoCentral = add([
+        text("Pressione [ ESPACO ] para iniciar a jornada", { size: 24, width: width() - 100, align: "center" }),
+        pos(width() / 2, height() / 2),
+        anchor("center"),
+        color(0, 255, 255)
+    ]);
+
+    const promptEspaco = add([
+        text("Pressione [ ESPACO ] para avançar", { size: 12 }),
+        pos(width() / 2, height() - 30),
+        anchor("center"),
+        color(100, 100, 100)
+    ]);
+
+    function gerirLinhaTempo() {
+        if (!musicaGlobal) {
+            try {
+                musicaGlobal = play("musica_chaves", {
+                    loop: true,
+                    volume: 0.5
+                });
+            } catch(e) {
+                console.log("Aguardando clique na tela para som.");
+            }
+        }
+
+        if (indexAtual < timeline.length) {
+            const passo = timeline[indexAtual];
+
+            if (passo.sprite === null) {
+                exibicaoImagem.opacity = 0;
+                textoCentral.text = passo.texto;
+                textoCentral.color = rgb(230, 230, 230);
+            } else {
+                exibicaoImagem.opacity = 1;
+                exibicaoImagem.use(sprite(passo.sprite, { width: 800, height: 600 }));
+                textoCentral.text = ""; 
+            }
+            indexAtual++;
+        } else {
+            if (musicaGlobal) {
+                musicaGlobal.stop();
+                musicaGlobal = null;
+            }
+            go("fase_espaco");
+        }
+    }
+
+    onKeyPress("space", () => {
+        gerirLinhaTempo();
+    });
+});
+
+// =========================================================================
+// CENA 1: ESPAÇO (COM OS POP-UPS TUTORIAL E HISTÓRIA)
+// =========================================================================
+scene("fase_espaco", () => {
+    let playerLife = 100
+    let superCooldown = 5
+    let lastSuperUse = -10
+    let canShoot = true
+    let emTutorial = true 
+
+    if (!musicaGlobal) {
+        musicaGlobal = play("musica_climax", {
+            loop: true,
+            volume: 0.5
+        });
+    }
+
+    for (let i = 0; i < 120; i++) {
+        const star = add([
+            rect(2, 2), pos(rand(0, width()), rand(0, height())),
+            color(255, 255, 255), "star"
+        ])
+        star.speed = rand(20, 80)
+    }
+
+    onUpdate("star", (star) => {
+        star.move(-star.speed, 0)
+        if (star.pos.x < 0) {
+            star.pos.x = width()
+            star.pos.y = rand(0, height())
+        }
+    })
+
+    const player = add([
+        sprite("player"), pos(50, 256),
+        area(), anchor("center"), scale(1.5), "player"
+    ])
+    player.play("parado")
+
+    add([rect(200, 15), pos(20, 20), color(120, 120, 120), fixed()])
+    const playerLifeBar = add([rect(200, 15), pos(20, 20), color(255, 0, 0), fixed()])
+    const scoreText = add([text("PONTOS: " + score), pos(20, 45), fixed()])
+
+    onKeyDown("left", () => { if (!emTutorial) player.move(-250, 0) })
+    onKeyDown("right", () => { if (!emTutorial) player.move(250, 0) })
+    onKeyDown("up", () => { if (!emTutorial) player.move(0, -250) })
+    onKeyDown("down", () => { if (!emTutorial) player.move(0, 250) })
+
+    player.onUpdate(() => {
+        player.pos.x = clamp(player.pos.x, 32, width() - 32)
+        player.pos.y = clamp(player.pos.y, 32, height() - 32)
+        if (!emTutorial) {
+            if (isKeyDown("right")) {
+                if (player.curAnim() !== "frente") player.play("frente")
+            } else if (isKeyDown("left")) {
+                if (player.curAnim() !== "tras") player.play("tras")
+            } else {
+                if (player.curAnim() !== "parado") player.play("parado")
+            }
+        }
+    })
+
+    function shoot() {
+        add([
+            rect(14, 4), pos(player.pos.x + 30, player.pos.y),
+            area(), color(0, 255, 0), move(RIGHT, 500),
+            offscreen({ destroy: true }), "bullet"
+        ])
+    }
+
+    onKeyDown("z", () => {
+        if (emTutorial || !canShoot) return
+        canShoot = false
+        shoot()
+        wait(0.2, () => { canShoot = true })
+    })
+
+    onKeyPress("x", () => {
+        if (emTutorial || time() - lastSuperUse < superCooldown) return
+        lastSuperUse = time()
+        every("enemy", (enemy) => { score += 100; destroy(enemy) })
+        every("enemyBullet", (bullet) => { destroy(bullet) })
+    })
+
+    function spawnEnemy() {
+        const enemy = add([
+            sprite("enemySprite"), pos(width() + 50, rand(50, height() - 50)),
+            area(), anchor("center"), scale(1.2), "enemy"
+        ])
+        enemy.play("voando")
+        enemy.life = 30
+        enemy.dir = choose([-1, 1])
+
+        const tiroLoop = loop(1.5, () => {
+            if (!enemy.exists()) {
+                tiroLoop.cancel()
+                return
+            }
+            const tiroMeteoro = add([
+                sprite("meteor"), pos(enemy.pos.x, enemy.pos.y),
+                scale(0.5), area(), anchor("center"), move(LEFT, 220),
+                offscreen({ destroy: true }), "enemyBullet"
+            ])
+            tiroMeteoro.play("rodando")
+        })
+
+        enemy.onUpdate(() => {
+            enemy.move(-80, enemy.dir * 60)
+            if (enemy.pos.y < 40) enemy.dir = 1
+            if (enemy.pos.y > height() - 40) enemy.dir = -1
+            if (enemy.pos.x < -100) {
+                tiroLoop.cancel()
+                destroy(enemy)
+            }
+        })
+    }
+
+    let indicePopUp = 0;
+    const listaPopUps = [
+        { nome: "COMPUTADOR DE BORDO", texto: "Sistemas operacionais online. Use as [ SETAS ] para mover a SION e aperte [ Z ] para disparar os lasers frontais.", cor: rgb(0, 255, 255) },
+        { nome: "COMPUTADOR DE BORDO", texto: "AVISO CRÍTICO: O botão [ X ] ativa a Sobrecarga de Pulso do reator principal. Por favor, NÃO APERTE O X a menos que seja uma emergência total!", cor: rgb(255, 50, 50) },
+        { nome: "COMANDANTE", texto: "Recruta! Responda! Nossa nave-mãe está sob ataque pesado de caças interceptadores inimigos!", cor: rgb(255, 180, 50) },
+        { nome: "COMANDANTE", texto: "Os escudos principais caíram! Você é a nossa única defesa operacional nessa ala. Proteja o perímetro a todo custo!", cor: rgb(255, 180, 50) },
+        { nome: "COMANDANTE", texto: "Aí vêm eles! Boa sorte, piloto. Defender a frota é a sua missão!", cor: rgb(255, 180, 50) }
+    ];
+
+    const fundoFundoPopUp = add([rect(width() - 80, 140, { radius: 6 }), pos(40, height() - 180), color(15, 20, 35), outline(2, rgb(0, 255, 255)), fixed()]);
+    const nomePopUpTxt = add([text("", { size: 16 }), pos(60, height() - 165), color(0, 255, 255), fixed()]);
+    const falaPopUpTxt = add([text("", { size: 14, width: width() - 120 }), pos(60, height() - 130), color(255, 255, 255), fixed()]);
+    const promptPopUp = add([text("Pressione [ ESPACO ] para avançar", { size: 11 }), pos(width() - 60, height() - 60), anchor("right"), color(120, 120, 120), fixed()]);
+
+    function gerenciarPopUps() {
+        if (indicePopUp < listaPopUps.length) {
+            const atual = listaPopUps[indicePopUp];
+            nomePopUpTxt.text = atual.nome;
+            nomePopUpTxt.color = atual.cor;
+            falaPopUpTxt.text = atual.texto;
+            indicePopUp++;
+        } else {
+            destroy(fundoFundoPopUp);
+            destroy(nomePopUpTxt);
+            destroy(falaPopUpTxt);
+            destroy(promptPopUp);
+            
+            emTutorial = false;
+            spawnerInimigos = loop(1.5, () => { spawnEnemy() });
+        }
+    }
+
+    gerenciarPopUps();
+
+    const eventoTecladoIntro = onKeyPress("space", () => {
+        if (emTutorial) {
+            gerenciarPopUps();
+        }
+    });
+
+    onCollide("bullet", "enemy", (bullet, enemy) => {
+        destroy(bullet)
+        enemy.life -= 10
+        if (enemy.life <= 0) { score += 100; destroy(enemy) }
+    })
+
+    onCollide("player", "enemyBullet", (playerObj, meteor) => {
+        destroy(meteor)
+        playerLife -= 20 
+        if (playerLife <= 0) { 
+            eventoTecladoIntro.cancel(); 
+            limparTudoDoEspaco() 
+            go("cutscene_queda") 
+        }
+    })
+
+    onUpdate(() => {
+        scoreText.text = "PONTOS: " + score
+        playerLifeBar.width = (playerLife / 100) * 200
+    })
+})
+
+// =========================================================================
+// CENA 2: QUEDA
+// =========================================================================
+scene("cutscene_queda", () => {
+    limparTudoDoEspaco()
+
+    if (musicaGlobal) {
+        musicaGlobal.stop();
+        musicaGlobal = null;
+    }
+
+    add([rect(width(), height()), pos(0, 0), color(10, 15, 30), fixed()])
+    
+    const loopChuva = loop(0.05, () => {
+        add([
+            rect(rand(1, 3), rand(15, 40)), pos(rand(0, width()), -50),
+            color(200, 225, 255), move(DOWN, rand(600, 1000)), offscreen({ destroy: true }), "chuva"
+        ])
+    })
+
+    add([
+        text("SISTEMAS CRITICOS EM FALHA!\n\nPERDA DE ORBITA DETECTADA...", { size: 24, width: width() - 300, align: "center" }),
+        pos(width() / 2, 150), anchor("center"), color(255, 50, 50)
+    ])
+
+    const fallingPlayer = add([sprite("player"), pos(width() / 2, height() / 2), anchor("center"), scale(1.8), rotate(120)])
+    fallingPlayer.play("parado")
+    
+    fallingPlayer.onUpdate(() => {
+        fallingPlayer.pos.x = (width() / 2) + rand(-4, 4)
+        fallingPlayer.pos.y = (height() / 2) + rand(-4, 4)
+    })
+
+    const loopFaisca = loop(0.1, () => {
+        add([
+            rect(rand(6, 12), rand(6, 12)), pos(fallingPlayer.pos.x - 20, fallingPlayer.pos.y - 40),
+            color(choose([rgb(40, 40, 40), rgb(255, 100, 50)])), move(UP, 300), scale(rand(0.5, 1.5)), offscreen({ destroy: true }), "faisca"
+        ])
+    })
+
+    wait(4.5, () => { 
+        loopChuva.cancel();
+        loopFaisca.cancel();
+        limparTudoDoEspaco();
+        go("planetaGelo") 
+    })
+})
+
+// =========================================================================
+// CENA 3: PLANETA DE GELO
+// =========================================================================
+scene("planetaGelo", () => {
+    limparTudoDoEspaco()
+
+    let sucatasColetadas = 0;
+
+    add([
+        sprite("fundo_gelo", { width: width(), height: height() }),
+        pos(0, 0),
+        fixed()
+    ])
+
+    const indicadorTxt = add([
+        text(`SUCATAS COLETADAS: ${sucatasColetadas} / 3`, { size: 18 }),
+        pos(20, 20),
+        color(0, 255, 255)
+    ])
+
+    const player = add([
+        sprite("player"), pos(150, height() - 120), 
+        area(), anchor("center"), scale(1.4), "player_chao"
+    ])
+    player.play("parado")
+
+    for (let i = 0; i < 3; i++) {
+        let spriteSorteado = choose(listaSucatas);
+        add([
+            sprite(spriteSorteado),
+            pos(rand(200, width() - 80), rand(480, height() - 60)), 
+            area(),
+            scale(0.35), 
+            rotate(rand(-20, 20)), 
+            anchor("center"),
+            "sucata_item"
+        ])
+    }
+
+    onKeyDown("left", () => { player.move(-200, 0) })
+    onKeyDown("right", () => { player.move(200, 0) })
+    onKeyDown("up", () => { if (player.pos.y > 400) player.move(0, -200) }) 
+    onKeyDown("down", () => { if (player.pos.y < height() - 50) player.move(0, 200) })
+
+    player.onCollide("sucata_item", (sucata) => {
+        destroy(sucata)
+        sucatasColetadas++;
+        indicadorTxt.text = `SUCATAS COLETADAS: ${sucatasColetadas} / 3`;
+
+        if (sucatasColetadas >= 3) {
+            if (musicaGlobal) {
+                musicaGlobal.stop();
+                musicaGlobal = null;
+            }
+
+            musicaGlobal = play("musica_espaco", {
+                loop: true,
+                volume: 0.5
+            });
+
+            add([
+                rect(650, 300, { radius: 6 }),
+                pos(width() / 2, height() / 2),
+                anchor("center"),
+                color(10, 20, 30),
+                outline(2, rgb(0, 255, 255))
+            ])
+
+            add([
+                text("Todas as Sucatas Coletadas!\n\nSistemas de rádio e propulsores improvisados restaurados.\nCaptando transmissão militar de emergência antiga...", { size: 18, align: "center", width: 580 }),
+                pos(width() / 2, height() / 2 - 20),
+                anchor("center"),
+                color(230, 240, 255)
+            ])
+
+            add([
+                text("Pressione [ ESPACO ] para prosseguir", { size: 14 }),
+                pos(width() / 2, height() / 2 + 90),
+                anchor("center"),
+                color(0, 255, 255)
+            ])
+
+            onKeyPress("space", () => {
+                go("mega_cutscene_historia") 
+            })
+        }
+    })
+})
+
+// =========================================================================
+// CENA DE HISTÓRIA INTERMEDIÁRIA
+// =========================================================================
+scene("mega_cutscene_historia", () => {
+    let slideAtual = 1;
+
+    const background = add([
+        sprite("slide_alavanca", { width: 800, height: 600 }),
+        pos(0, 0)
+    ])
+
+    const legendaTexto = adicionarCaixaLegenda("Iniciando sequencia de reinicializacao dos motores danificados.\nO piloto aciona a alavanca de força maxima.");
+
+    onKeyPress("space", () => {
+        slideAtual++;
+        if (slideAtual === 2) {
+            background.use(sprite("slide_decolagem", { width: 800, height: 600 }));
+            legendaTexto.text = "Os propulsores auxiliares ligam com sucesso!\nA SION decola novamente rasgando a névoa congelante.";
+        } 
+        else if (slideAtual === 3) {
+            background.use(sprite("slide_orbita", { width: 800, height: 600 }));
+            legendaTexto.text = "Subindo rapidamente... A nave deixa a atmosfera do planeta de gelo\ne comeca a sair de orbita em direcao ao vazio.";
+        } 
+        else if (slideAtual === 4) {
+            background.use(sprite("slide_chegada_espaco", { width: 800, height: 600 }));
+            legendaTexto.text = "Chegada ao Espaço profundo confirmada. Sistemas estabilizados.";
+        } 
+        else if (slideAtual === 5) {
+            background.use(sprite("slide_frustacao", { width: 800, height: 600 }));
+            legendaTexto.text = "Apesar de salvo, olhar o radar vazio traz um sentimento de frustracao...\nToda a frota aliada virou poeira cósmica.";
+        } 
+        else if (slideAtual === 6) {
+            background.use(sprite("radar_sinal", { width: 800, height: 600 }));
+            legendaTexto.text = "BIP... BIP... Espera! Os sensores captam uma assinatura termica fraca!\nUma capsula de fuga militar emitiu uma frequencia criptografada.";
+        } 
+        else if (slideAtual === 7) {
+            background.use(sprite("viagem_sinal", { width: 800, height: 600 }));
+            legendaTexto.text = "SION altera o curso bruscamente, acelerando rumo ao campo de destrocos.\nO piloto inicia a viagem em busca do sinal!";
+        } 
+        else {
+            go("gameplay_sinal");
+        }
+    })
+})
+
+// =========================================================================
+// CENA 4: GAMEPLAY DO SINAL
+// =========================================================================
+scene("gameplay_sinal", () => {
+    let tempoDeJogo = 0;
+    const TEMPO_PARA_VENCER = 15; 
+    let capsulaApareceu = false;
+
+    for (let i = 0; i < 80; i++) {
+        const star = add([
+            rect(rand(1, 3), rand(1, 3)), pos(rand(0, width()), rand(0, height())),
+            color(180, 200, 255), "star_fast"
+        ])
+        star.speed = rand(150, 400)
+    }
+
+    onUpdate("star_fast", (s) => {
+        s.move(-s.speed, 0)
+        if (s.pos.x < 0) s.pos.x = width()
+    })
+
+    const objectiveTxt = add([
+        text("SIGA O SINAL: Desvie dos destrocos da Frota!", { size: 18 }),
+        pos(width() / 2, 30), anchor("center"), color(0, 255, 255)
+    ])
+
+    const player = add([
+        sprite("player"), pos(80, height() / 2),
+        area(), anchor("center"), scale(1.3), "player_sinal"
+    ])
+    player.play("parado")
+
+    onKeyDown("up", () => { if(player.pos.y > 50) player.move(0, -350) })
+    onKeyDown("down", () => { if(player.pos.y < height() - 50) player.move(0, 350) })
+    onKeyDown("left", () => { if(player.pos.x > 50) player.move(-350, 0) })
+    onKeyDown("right", () => { if(player.pos.x < width() - 100) player.move(350, 0) })
+
+    const spawnerDestrocos = loop(0.5, () => {
+        if (tempoDeJogo < TEMPO_PARA_VENCER) {
+            let destrocoSorteado = choose(listaSucatas);
+            
+            const m = add([
+                sprite(destrocoSorteado),
+                pos(width() + 60, rand(50, height() - 70)),
+                area(),
+                rotate(rand(0, 360)),
+                anchor("center"),
+                scale(rand(0.25, 0.4)), 
+                "obstaculo"
+            ])
+            m.speed = rand(250, 450)
+        }
+    })
+
+    onUpdate("obstaculo", (m) => {
+        m.move(-m.speed, 0)
+        m.angle += 3; 
+        if(m.pos.x < -100) destroy(m)
+    })
+
+    onUpdate(() => {
+        tempoDeJogo += dt()
+        if (tempoDeJogo >= TEMPO_PARA_VENCER && !capsulaApareceu) {
+            capsulaApareceu = true
+            spawnerDestrocos.cancel()
+            objectiveTxt.text = "SINAL LOCALIZADO! APROXIME-SE DA CAPSULA!"
+            
+            add([
+                sprite("capsula"),
+                pos(width() + 80, height() / 2),
+                area(),
+                anchor("center"),
+                scale(0.2), 
+                move(LEFT, 120),
+                "capsula_alvo"
+            ])
+        }
+    })
+
+    player.onCollide("obstaculo", () => {
+        shake(15)
+        go("gameplay_sinal") 
+    })
+
+    player.onCollide("capsula_alvo", () => {
+        go("dialogo_final") 
+    })
+})
+
+// =========================================================================
+// CENA 5: DIÁLOGO FINAL (ATUALIZADA COM OS NOVOS SPRITES)
+// =========================================================================
+scene("dialogo_final", () => {
+    // Fundo dinâmico baseado no personagem que está falando
+    const background = add([
+        sprite("sprite_recruta", { width: 800, height: 600 }),
+        pos(0, 0)
+    ])
+
+    // Caixa de diálogo e interface de texto
+    add([rect(width() - 80, 160, { radius: 8 }), pos(40, height() - 200), color(15, 25, 45, 0.9), outline(2, rgb(0, 255, 255))])
+    const nomeTxt = add([text("RADIO TRANSMISSAO", { size: 18 }), pos(60, height() - 185), color(0, 255, 255)])
+    const falaTxt = add([text("", { size: 16, width: width() - 120 }), pos(60, height() - 140), color(255, 255, 255)])
+    add([text("Pressione [ ESPACO ] para continuar", { size: 12 }), pos(width() - 60, height() - 65), anchor("right"), color(100, 120, 150)])
+
+    const falas = [
+        { nome: "PILOTO", texto: "Aqui é a nave patrulha SION! Consegui interceptar seu sinal de socorro. Consegue me ouvir?", cor: rgb(0, 255, 255), cena: "sprite_recruta" },
+        { nome: "DR. ARIS", texto: "SION?! Graças aos céus... Pensei que eu seria deixado para morrer nesse cemitério de metal...", cor: rgb(255, 180, 50), cena: "sprite_drAris" },
+        { nome: "PILOTO", texto: "Doutor Aris? O que aconteceu com o restante da frota principal?! Onde está todo mundo?", cor: rgb(0, 255, 255), cena: "sprite_recruta" },
+        { nome: "DR. ARIS", texto: "Fomos emboscados de surpresa... Não foi um ataque externo. Alguém desativou nossos escudos por dentro...", cor: rgb(255, 180, 50), cena: "sprite_drAris" },
+        { nome: "PILOTO", texto: "Um traidor entre nós?! Quem faria isso?!", cor: rgb(0, 255, 255), cena: "sprite_recruta" },
+        { nome: "DR. ARIS", texto: "Eu descobri a identidade dele antes da explosão, mas meus sistemas estão queimando. Você precisa me acoplar IMEDIATAMENTE!", cor: rgb(255, 180, 50), cena: "sprite_drAris" },
+        { nome: "DR. ARIS", texto: "Escute bem, piloto: o núcleo principal da SION foi afetado pelo pulso eletromagnético da queda. Sem o meu NAVEGADOR DE DADOS QUÂNTICOS, essa nave não tem como ser pilotada por muito mais tempo!", cor: rgb(255, 180, 50), cena: "sprite_drAris" },
+        { nome: "DR. ARIS", texto: "Os controles manuais vão travar em minutos. Só os meus dados de criptografia quântica podem recalibrar seus motores e nos tirar deste sector vivos!", cor: rgb(255, 180, 50), cena: "sprite_drAris" },
+        { nome: "PILOTO", texto: "Entendido, Doutor! Iniciando protocolo de transferência quântica e trancando as travas da cápsula. Vamos dar o fora daqui antes que ELES voltem!", cor: rgb(0, 255, 255), cena: "sprite_recruta" }
+    ]
+
+    let indiceFala = 0
+    function atualizarDiscurso() {
+        if (indiceFala < falas.length) {
+            const linhaAtual = falas[indiceFala]
+            nomeTxt.text = linhaAtual.nome
+            nomeTxt.color = linhaAtual.cor 
+            falaTxt.text = linhaAtual.texto
+            
+            // Atualiza o fundo para corresponder à imagem da pessoa que está falando
+            background.use(sprite(linhaAtual.cena, { width: 800, height: 600 }))
+            
+            indiceFala++
+        } else {
+            if (musicaGlobal) {
+                musicaGlobal.stop();
+                musicaGlobal = null;
+            }
+            go("tela_final_demo") 
+        }
+    }
+    
+    atualizarDiscurso()
+    onKeyPress("space", () => { atualizarDiscurso() })
+})
+
+// =========================================================================
+// CENA 6: ENCERRAMENTO
+// =========================================================================
+scene("tela_final_demo", () => {
+    add([sprite("tela_CampanhaEncerrada", { width: 800, height: 600 }), pos(0, 0)])
+    add([text("Pressione [ ESPACO ] para reiniciar o jogo", { size: 14 }), pos(width() / 2, height() - 35), anchor("center"), color(150, 150, 150)])
+    
+    onKeyPress("space", () => { 
+        score = 0; 
+        if (musicaGlobal) {
+            musicaGlobal.stop();
+            musicaGlobal = null;
+        }
+        go("introducao_historia") 
+    })
+})
+
+go("introducao_historia")
+
+</script>
+</body>
+</html>

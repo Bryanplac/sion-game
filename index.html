@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SION - A Última Jornada</title>
+
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+.start-screen {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  background-image: url('game/img/capaSion.png');
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.play-button {
+  position: absolute;
+  bottom: 10%;
+  padding: 20px 60px;
+  font-size: 28px;
+  font-family: 'Press Start 2P', sans-serif;
+  color: #fff;
+  background-color: #2e8b57;
+  border: 4px solid #fff;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 0.2s ease, background-color 0.3s ease;
+}
+
+.play-button:hover {
+  transform: scale(1.1);
+  background-color: #3cb371;
+}
+</style>
+</head>
+<body>
+
+<div class="start-screen">
+  <button class="play-button" id="playBtn">JOGAR</button>
+</div>
+
+<script>
+const playBtn = document.getElementById("playBtn");
+
+playBtn.addEventListener("click", () => {
+  window.location.href = "game/index.html";
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space") {
+    window.location.href = "game/index.html";
+  }
+});
+</script>
+
+</body>
+</html>
